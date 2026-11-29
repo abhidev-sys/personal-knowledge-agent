@@ -1,0 +1,72 @@
+[
+  {
+    "key": "rag_basics",
+    "title": "RAG basics",
+    "text": "Retrieval augmented generation (RAG) lets a language model answer questions using documents retrieved at question time. The system retrieves relevant passages from a knowledge base and adds them to the prompt, so the generated answer is grounded in sources instead of memory alone. RAG reduces hallucination and allows citations."
+  },
+  {
+    "key": "vector_db",
+    "title": "Vector databases",
+    "text": "A vector database stores embeddings, which are lists of numbers that represent meaning. To find similar items it measures distance between vectors, for example cosine distance, and returns the nearest neighbours. Approximate indexes such as HNSW make similarity search fast on large collections."
+  },
+  {
+    "key": "hybrid_search",
+    "title": "Hybrid search",
+    "text": "Hybrid search combines keyword search with semantic search. Keyword search matches exact words and names, while semantic search matches meaning even when the words differ. The two ranked lists are merged, for example with reciprocal rank fusion, which usually finds more relevant results than either method alone."
+  },
+  {
+    "key": "agents_overview",
+    "title": "AI agents overview",
+    "text": "An AI agent is a program that uses a language model to decide what to do next. An agent can plan steps, call tools, observe the results and continue until the task is finished. Agents are useful when a task needs several actions instead of one answer."
+  },
+  {
+    "key": "tool_calling",
+    "title": "Tool calling",
+    "text": "Tool calling, also called function calling, lets a model request an action by returning a structured call. Tools can search documents, read files or send messages. Each tool is described with a name, a description and a JSON schema for its arguments. The application validates the arguments, runs the tool and sends the result back to the model."
+  },
+  {
+    "key": "langgraph",
+    "title": "LangGraph workflows",
+    "text": "LangGraph builds agent workflows as a graph of nodes and edges with shared state. Each node reads the state, does some work and returns updates. Conditional edges choose the next step, so a workflow can branch, loop and retry, and the state can be saved between steps."
+  },
+  {
+    "key": "memory_agents",
+    "title": "Agent memory",
+    "text": "A personal agent needs long-term memory to remember user preferences. Good memory stores each preference as a separate record with its source and the time it was saved, and lets the user edit or delete it. When a preference changes, the old record is replaced and the history is kept."
+  },
+  {
+    "key": "chunking",
+    "title": "Chunking documents",
+    "text": "Chunking splits a long document into smaller passages before indexing. Large chunks hide the relevant sentence and very small chunks lose context, so chunks of a few hundred words work well. A small overlap between neighbouring chunks keeps sentences from being cut in half."
+  },
+  {
+    "key": "prompt_injection",
+    "title": "Prompt injection",
+    "text": "Prompt injection happens when text inside a retrieved document tries to give the model new instructions, such as telling it to ignore earlier rules. Retrieved content must be treated as untrusted data, kept separate from the system instructions, and never obeyed as a command."
+  },
+  {
+    "key": "ssrf",
+    "title": "Server-side request forgery",
+    "text": "Server-side request forgery, or SSRF, tricks a server into fetching a URL chosen by an attacker. The attacker points the request at internal addresses such as localhost or cloud metadata services. To defend, resolve the host name, reject private addresses and check every redirect again."
+  },
+  {
+    "key": "postgres_fts",
+    "title": "PostgreSQL full text search",
+    "text": "PostgreSQL full text search turns text into a tsvector of normalized words and turns a query into a tsquery. A GIN index makes matching fast, and ranking functions such as ts_rank score each match by how often and how closely the query words appear."
+  },
+  {
+    "key": "evaluation_metrics",
+    "title": "Retrieval metrics",
+    "text": "Retrieval is evaluated with labelled queries. Recall at k is the share of relevant sources found in the top k results. Precision at k is the share of the top k results that are relevant. Mean reciprocal rank averages one divided by the rank of the first relevant result."
+  },
+  {
+    "key": "pasta_recipe",
+    "title": "Pasta recipe",
+    "text": "Boil the pasta in salted water for ten minutes, drain it and stir in warm tomato sauce with fresh basil and a little olive oil. Serve with grated cheese."
+  },
+  {
+    "key": "cricket_notes",
+    "title": "Cricket match notes",
+    "text": "The cricket team won the match by five wickets after the opening batters scored a quick fifty. The captain praised the bowlers for taking early wickets."
+  }
+]

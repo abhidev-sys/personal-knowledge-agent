@@ -8,6 +8,7 @@ from app.core.config import Settings
 from app.core.exceptions import AuthenticationRequiredError
 from app.db.models import User
 from app.db.session import session_scope
+from app.retrieval.service import SearchService
 from app.services.ingestion_service import IngestionService
 from app.services.users import get_or_create_dev_user
 
@@ -43,3 +44,11 @@ def get_ingestion_service(
         storage=request.app.state.storage,
         embedder=request.app.state.embedder,
     )
+
+
+def get_search_service(
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings_dep)],
+) -> SearchService:
+    return SearchService(db, settings, embedder=request.app.state.embedder)

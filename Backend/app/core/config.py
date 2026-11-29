@@ -40,6 +40,14 @@ class Settings(BaseSettings):
     job_lock_timeout_seconds: float = Field(default=900.0, ge=10)
     job_poll_interval_seconds: float = Field(default=2.0, gt=0, le=60)
 
+    # ---- retrieval (Phase 6) --------------------------------------------------------
+    retrieval_candidates: int = Field(default=30, ge=5, le=200)  # per search method
+    retrieval_rrf_k: int = Field(default=60, ge=1, le=1000)
+    search_query_max_chars: int = Field(default=500, ge=20, le=5000)
+    context_max_chars: int = Field(default=6000, ge=500, le=100_000)
+    context_max_chunks: int = Field(default=8, ge=1, le=50)
+    context_max_per_source: int = Field(default=3, ge=1, le=20)
+
     # ---- temporary stand-ins (replaced by real auth in Phase 8, real providers in Phase 16)
     dev_auth_enabled: bool = False  # lets every request act as one local user
     dev_user_email: str = "local@example.com"

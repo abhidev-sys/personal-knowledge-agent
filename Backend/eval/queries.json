@@ -1,0 +1,18 @@
+[
+  {"id": "rag_definition", "query": "What is retrieval augmented generation?", "relevant": ["rag_basics"]},
+  {"id": "vector_similarity", "query": "How do vector databases find similar embeddings?", "relevant": ["vector_db"]},
+  {"id": "hybrid_why", "query": "Why combine keyword search with semantic search?", "relevant": ["hybrid_search"]},
+  {"id": "agent_tools", "query": "What can an AI agent do with tools?", "relevant": ["agents_overview", "tool_calling"]},
+  {"id": "tool_schema", "query": "How do I define a tool schema for function calling?", "relevant": ["tool_calling"]},
+  {"id": "langgraph_state", "query": "How can LangGraph manage agent workflows with state?", "relevant": ["langgraph"]},
+  {"id": "agent_memory", "query": "How should an agent remember user preferences?", "relevant": ["memory_agents"]},
+  {"id": "chunk_size", "query": "How large should document chunks be?", "relevant": ["chunking"]},
+  {"id": "injection", "query": "What is prompt injection in retrieved documents?", "relevant": ["prompt_injection"]},
+  {"id": "ssrf_how", "query": "How does server side request forgery work?", "relevant": ["ssrf"]},
+  {"id": "pg_fts_rank", "query": "How does PostgreSQL full text search rank results?", "relevant": ["postgres_fts"]},
+  {"id": "metrics_def", "query": "What is recall at k and mean reciprocal rank?", "relevant": ["evaluation_metrics"]},
+  {"id": "rag_agents_tools", "query": "How could RAG, agents and tool calling work together?", "relevant": ["rag_basics", "agents_overview", "tool_calling"]},
+  {"id": "vector_keyword_rag", "query": "How do vector search and keyword search fit into a RAG pipeline?", "relevant": ["hybrid_search", "rag_basics", "vector_db"]},
+  {"id": "pasta", "query": "What is the best way to boil pasta with tomato sauce?", "relevant": ["pasta_recipe"]},
+  {"id": "capital_mongolia", "query": "What is the capital of Mongolia?", "relevant": []}
+]
