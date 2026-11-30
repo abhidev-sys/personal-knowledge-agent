@@ -1,4 +1,5 @@
 """Polling worker: claims due jobs, runs their handler, records the outcome."""
+"""Polling worker: claims due jobs, runs their handler, records the outcome."""
 import logging
 import os
 import socket
@@ -20,7 +21,7 @@ from app.jobs.queue import (
 )
 
 log = logging.getLogger("pka.jobs")
-
+#this will incldue the job handler for the context
 
 class JobHandler(Protocol):
     def run(self, session: Session, job: ClaimedJob) -> None: ...
