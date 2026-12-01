@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
+from app.answering.service import AnswerService
 from app.core.config import Settings
 from app.core.exceptions import AuthenticationRequiredError
 from app.db.models import User
@@ -52,3 +53,12 @@ def get_search_service(
     settings: Annotated[Settings, Depends(get_settings_dep)],
 ) -> SearchService:
     return SearchService(db, settings, embedder=request.app.state.embedder)
+
+
+def get_answer_service(
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings_dep)],
+) -> AnswerService:
+    searcher = SearchService(db, settings, embedder=request.app.state.embedder)
+    return AnswerService(db, settings, searcher=searcher, llm=request.app.state.llm)

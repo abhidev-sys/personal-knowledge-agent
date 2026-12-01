@@ -153,6 +153,7 @@ def test_postgres_evaluation_dataset_runs(pg):
     assert lexical["capital_mongolia"].ranked == []
     assert all(0.0 <= value <= 1.0 for report in reports for value in report.metrics.values())
     
+    
 
 def test_postgres_keyword_search_handles_natural_language_questions(pg):
     owner = pg.new_user()

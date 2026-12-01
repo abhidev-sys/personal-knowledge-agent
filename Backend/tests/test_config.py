@@ -51,3 +51,25 @@ def test_production_rejects_the_test_embedder():
             allowed_origins=["https://app.example.com"],
             embedding_backend="test-hashing",
         )
+
+
+def test_production_rejects_the_mock_llm():
+    with pytest.raises(ValidationError):
+        Settings(
+            environment="production",
+            database_url="postgresql+psycopg://u:p@h/db",
+            secret_key="x" * 40,
+            allowed_origins=["https://app.example.com"],
+            llm_backend="mock",
+        )
+
+
+def test_answer_coverage_thresholds_must_be_ordered():
+    with pytest.raises(ValidationError):
+        Settings(
+            environment="test",
+            database_url="sqlite://",
+            secret_key="x" * 40,
+            answer_min_coverage=0.8,
+            answer_strong_coverage=0.5,
+        )
