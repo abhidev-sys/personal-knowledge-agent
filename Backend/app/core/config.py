@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     job_poll_interval_seconds: float = Field(default=2.0, gt=0, le=60)
 
     # ---- retrieval (Phase 6A) -------------------------------------------------------
-    retrieval_candidates: int = Field(default=30, ge=5, le=200)  # per search method
+    retrieval_candidates: int = Field(default=30, ge=5, le=200)
     retrieval_rrf_k: int = Field(default=60, ge=1, le=1000)
     search_query_max_chars: int = Field(default=500, ge=20, le=5000)
     context_max_chars: int = Field(default=6000, ge=500, le=100_000)
@@ -49,17 +49,22 @@ class Settings(BaseSettings):
     context_max_per_source: int = Field(default=3, ge=1, le=20)
 
     # ---- answering (Phase 6B) -------------------------------------------------------
-    llm_backend: Literal["none", "mock"] = "none"  # real providers arrive in Phase 16
+    llm_backend: Literal["none", "mock"] = "none"
     llm_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
     llm_max_tokens: int = Field(default=700, ge=16, le=8000)
     llm_max_attempts: int = Field(default=2, ge=1, le=5)
-    answer_min_coverage: float = Field(default=0.34, ge=0, le=1)  # below this: no evidence
-    answer_strong_coverage: float = Field(default=0.6, ge=0, le=1)  # below this: partial evidence
-    answer_min_support: float = Field(default=0.5, ge=0, le=1)  # per-sentence support in the sources
+    answer_min_coverage: float = Field(default=0.34, ge=0, le=1)
+    answer_strong_coverage: float = Field(default=0.6, ge=0, le=1)
+    answer_min_support: float = Field(default=0.5, ge=0, le=1)
     answer_faithfulness_warn: float = Field(default=0.5, ge=0, le=1)
 
+    # ---- memory (Phase 7) -----------------------------------------------------------
+    memory_max_statement_chars: int = Field(default=500, ge=20, le=2000)
+    memory_max_in_answer: int = Field(default=5, ge=0, le=20)  # memories added to a prompt
+    memory_min_relevance: float = Field(default=0.5, ge=0, le=1)  # share of question terms that must match
+
     # ---- temporary stand-ins (replaced by real auth in Phase 8, real providers in Phase 16)
-    dev_auth_enabled: bool = False  # lets every request act as one local user
+    dev_auth_enabled: bool = False
     dev_user_email: str = "local@example.com"
     embedding_backend: Literal["none", "test-hashing"] = "none"
 
@@ -85,5 +90,4 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    # Raises pydantic.ValidationError with a clear message if config is missing/invalid.
     return Settings()  # type: ignore[call-arg]

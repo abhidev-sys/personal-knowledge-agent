@@ -26,8 +26,6 @@ def get_current_user(
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings_dep)],
 ) -> User:
-    """Who is calling. Until real login exists (Phase 8) this is a single local development user,
-    and only when PKA_DEV_AUTH_ENABLED=true. Otherwise every request is refused with 401."""
     if not settings.dev_auth_enabled:
         raise AuthenticationRequiredError("Authentication is required.")
     return get_or_create_dev_user(db, settings.dev_user_email)
@@ -38,7 +36,6 @@ def get_ingestion_service(
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings_dep)],
 ) -> IngestionService:
-    # No fetcher on purpose: the web API never downloads pages. Only the worker does.
     return IngestionService(
         db,
         settings,

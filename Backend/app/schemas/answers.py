@@ -10,10 +10,11 @@ from app.retrieval.types import SearchMode
 class AskRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    question: str = Field(min_length=1, max_length=5000)  # real limit: PKA_SEARCH_QUERY_MAX_CHARS
+    question: str = Field(min_length=1, max_length=5000)
     mode: SearchMode = SearchMode.HYBRID
     source_types: list[SourceType] | None = Field(default=None, max_length=5)
-    conversation_id: uuid.UUID | None = None  # continue a saved conversation (yours only)
+    conversation_id: uuid.UUID | None = None
+    use_memory: bool = True
 
 
 class CitationOut(BaseModel):
@@ -29,8 +30,16 @@ class CitationOut(BaseModel):
     excerpt: str
 
 
+class MemoryUsedOut(BaseModel):
+    memory_id: uuid.UUID
+    memory_type: str
+    statement: str
+    scope: str | None
+    relevance: float
+
+
 class EvidenceOut(BaseModel):
-    verdict: str  # sufficient | weak | insufficient
+    verdict: str
     coverage: float
     matched_terms: list[str]
     missing_terms: list[str]
@@ -59,10 +68,11 @@ class UsageOut(BaseModel):
 
 
 class AskResponse(BaseModel):
-    status: AnswerStatus  # answered | insufficient_evidence | error
+    status: AnswerStatus
     answer: str
-    citations: list[CitationOut]  # what the answer cites
-    sources_considered: list[CitationOut]  # passages shown when no answer could be given
+    citations: list[CitationOut]
+    sources_considered: list[CitationOut]
+    memories_used: list[MemoryUsedOut]
     evidence: EvidenceOut
     faithfulness: FaithfulnessOut | None
     conversation_id: uuid.UUID | None

@@ -1,15 +1,14 @@
-"""Answer questions from the user's saved knowledge.
+"""Answer questions from the user's saved knowledge, with memory kept separate from evidence.
 
 Order: validate -> privacy gate -> search -> build context -> assess evidence (abstain here when
-there is none: no model call, nothing sent anywhere) -> generate -> validate citations -> check
-faithfulness -> save to conversation history.
+there is none: no model call) -> pick relevant memories -> generate -> validate citations ->
+check faithfulness -> save history and which memories were used.
 """
 import logging
-import re
 import time
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
-from typing import Sequence
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -30,10 +29,11 @@ from app.core.exceptions import (
     PermissionDeniedError,
     ProviderUnavailableError,
 )
-from app.db.enums import AnswerStatus, MessageRole, SourceType
-from app.db.models import Conversation, Message, MessageCitation, UserSettings
+from app.db.enums import AnswerStatus, MemoryMode, MessageRole, SourceType
+from app.db.models import Conversation, Message, MessageCitation, MessageMemory, UserSettings
 from app.db.types import utcnow
 from app.ingestion.text import normalize_text
+from app.memory.retrieval import RelevantMemory, relevant_memories
 from app.providers.llm import LLMProvider, LLMResponse
 from app.retrieval.citations import CITATION_RE, Citation, validate_citations
 from app.retrieval.context import ContextBundle, build_context
@@ -67,8 +67,6 @@ DEGRADED_TEXT = {
 
 
 class _LLMFailure(Exception):
-    """The model could not be used. `reason` is a class name only, never provider text."""
-
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
@@ -78,9 +76,10 @@ class _LLMFailure(Exception):
 class AnswerResult:
     status: AnswerStatus
     answer: str
-    citations: list[Citation]  # sources the answer actually cites (validated)
-    sources: list[Citation]  # every passage that was supplied (shown when no answer is given)
+    citations: list[Citation]
+    sources: list[Citation]
     evidence: EvidenceAssessment
+    memories_used: list[RelevantMemory] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     error_code: str | None = None
     faithfulness: FaithfulnessReport | None = None
@@ -108,7 +107,6 @@ class AnswerService:
         self.searcher = searcher
         self.llm = llm
 
-    # ------------------------------------------------------------------------ public
     def ask(
         self,
         owner_id: uuid.UUID,
@@ -118,8 +116,8 @@ class AnswerService:
         source_types: Sequence[SourceType] | None = None,
         conversation_id: uuid.UUID | None = None,
         persist: bool | None = None,
+        use_memory: bool = True,
     ) -> AnswerResult:
-        """`persist=None` follows the user's settings; True/False overrides them (evaluation)."""
         started = time.perf_counter()
         cleaned = self._clean_question(question)
         conversation = self._conversation(owner_id, conversation_id)
@@ -149,13 +147,17 @@ class AnswerService:
             min_coverage=cfg.answer_min_coverage,
             strong_coverage=cfg.answer_strong_coverage,
         )
-        result = self._respond(cleaned, bundle, evidence, list(search.warnings), timings)
+        memories: list[RelevantMemory] = []
+        mode_is_off = user_settings is not None and user_settings.memory_mode is MemoryMode.OFF
+        if use_memory and not mode_is_off:
+            memories = relevant_memories(self.session, cfg, owner_id, cleaned)
+
+        result = self._respond(cleaned, bundle, evidence, list(search.warnings), timings, memories)
         timings["total"] = _ms(started)
         result = replace(result, timings_ms=timings)
         if self._should_persist(user_settings, persist):
             result = self._persist(owner_id, cleaned, result, conversation, timings["total"])
 
-        # Counts and timings only: the question and the answer are never logged.
         log.info(
             "answer",
             extra={
@@ -165,16 +167,15 @@ class AnswerService:
                     "coverage": evidence.coverage,
                     "chunks": evidence.chunk_count,
                     "citations": len(result.citations),
+                    "memories": len(result.memories_used),
                     "error_code": result.error_code,
                     "total_ms": timings["total"],
-                    "prompt_tokens": result.prompt_tokens,
-                    "completion_tokens": result.completion_tokens,
                 }
             },
         )
         return result
 
-    # --------------------------------------------------------------------- the pipeline
+    # ----------------------------------------------------------------- the pipeline
     def _respond(
         self,
         question: str,
@@ -182,6 +183,7 @@ class AnswerService:
         evidence: EvidenceAssessment,
         warnings: list[str],
         timings: dict[str, float],
+        memories: list[RelevantMemory],
     ) -> AnswerResult:
         if evidence.verdict is Verdict.INSUFFICIENT:
             return AnswerResult(
@@ -190,30 +192,36 @@ class AnswerService:
                 citations=[],
                 sources=[],
                 evidence=evidence,
+                memories_used=memories,
                 warnings=warnings,
                 diagnostics={"llm_called": 0},
             )
         sources = _source_list(bundle)
         if self.llm is None:
-            return self._degraded("llm_not_configured", evidence, sources, warnings)
+            return self._degraded("llm_not_configured", evidence, sources, warnings, memories)
         if evidence.verdict is Verdict.WEAK:
             warnings.append(partial_warning(evidence))
 
-        messages = build_messages(question, bundle, weak=evidence.verdict is Verdict.WEAK)
+        messages = build_messages(
+            question,
+            bundle,
+            weak=evidence.verdict is Verdict.WEAK,
+            memories=[m.statement for m in memories],
+        )
         stage = time.perf_counter()
         try:
             response = self._generate(messages)
         except _LLMFailure:
-            return self._degraded("llm_unavailable", evidence, sources, warnings)
+            return self._degraded("llm_unavailable", evidence, sources, warnings, memories)
         timings["llm"] = _ms(stage)
 
-        text = response.text.strip()[:MAX_ABSTAIN_REASON_CHARS * 0 + MAX_ANSWER_CHARS]
+        text = response.text.strip()[:MAX_ANSWER_CHARS]
         if not text:
             return self._degraded(
-                "empty_answer", evidence, sources, warnings, response=response, llm_called=1
+                "empty_answer", evidence, sources, warnings, memories, response=response, llm_called=1
             )
         if text.upper().startswith(INSUFFICIENT_PREFIX):
-            return self._model_abstained(text, evidence, warnings, response)
+            return self._model_abstained(text, evidence, warnings, memories, response)
 
         check = validate_citations(text, bundle)
         diagnostics = {
@@ -222,21 +230,12 @@ class AnswerService:
             "unsupported_quotes": len(check.unsupported_quotes),
         }
         if check.unsupported_quotes or not check.citations:
-            log.warning(
-                "citation_validation_failed",
-                extra={
-                    "ctx": {
-                        "invalid_labels": len(check.invalid_labels),
-                        "unsupported_quotes": len(check.unsupported_quotes),
-                        "valid_citations": len(check.citations),
-                    }
-                },
-            )
             return self._degraded(
                 "citations_failed",
                 evidence,
                 sources,
                 warnings,
+                memories,
                 response=response,
                 llm_called=1,
                 diagnostics=diagnostics,
@@ -248,13 +247,10 @@ class AnswerService:
         faithfulness = check_faithfulness(
             check.cleaned_text, bundle, min_support=self.settings.answer_min_support
         )
-        if (
-            faithfulness.score is not None
-            and faithfulness.score < self.settings.answer_faithfulness_warn
-        ):
+        if faithfulness.score is not None and faithfulness.score < self.settings.answer_faithfulness_warn:
             warnings.append(
-                "Some statements in this answer may not be fully supported by the cited "
-                "sources. Check the excerpts."
+                "Some statements in this answer may not be fully supported by the cited sources. "
+                "Check the excerpts."
             )
         return AnswerResult(
             status=AnswerStatus.ANSWERED,
@@ -262,6 +258,7 @@ class AnswerService:
             citations=check.citations,
             sources=sources,
             evidence=evidence,
+            memories_used=memories,
             warnings=warnings,
             faithfulness=faithfulness,
             provider=self.llm.provider_name,
@@ -274,7 +271,6 @@ class AnswerService:
     def _generate(self, messages: Sequence[object]) -> LLMResponse:
         if self.llm is None:
             raise RuntimeError("no language model")
-        last = "ProviderUnavailableError"
         for attempt in range(1, self.settings.llm_max_attempts + 1):
             try:
                 return self.llm.generate(
@@ -285,19 +281,20 @@ class AnswerService:
                 )
             except ProviderUnavailableError:
                 log.warning("llm_unavailable", extra={"ctx": {"attempt": attempt}})
-            except Exception as exc:  # not retried; only the exception TYPE is recorded
+            except Exception as exc:
                 log.error("llm_failed", extra={"ctx": {"error_type": type(exc).__name__}})
                 raise _LLMFailure(type(exc).__name__) from exc
-        raise _LLMFailure(last)
+        raise _LLMFailure("ProviderUnavailableError")
 
     def _model_abstained(
         self,
         text: str,
         evidence: EvidenceAssessment,
         warnings: list[str],
+        memories: list[RelevantMemory],
         response: LLMResponse,
     ) -> AnswerResult:
-        reason = CITATION_RE.sub("", text[len(INSUFFICIENT_PREFIX) :]).lstrip(" :-").strip()
+        reason = CITATION_RE.sub("", text[len(INSUFFICIENT_PREFIX):]).lstrip(" :-").strip()
         message = "I couldn't find enough evidence in your saved sources to answer this."
         if reason:
             message += f" {reason[:MAX_ABSTAIN_REASON_CHARS]}"
@@ -307,6 +304,7 @@ class AnswerService:
             citations=[],
             sources=[],
             evidence=evidence,
+            memories_used=memories,
             warnings=warnings,
             provider=self.llm.provider_name if self.llm else None,
             model=response.model,
@@ -321,6 +319,7 @@ class AnswerService:
         evidence: EvidenceAssessment,
         sources: list[Citation],
         warnings: list[str],
+        memories: list[RelevantMemory],
         *,
         response: LLMResponse | None = None,
         llm_called: int = 0,
@@ -332,6 +331,7 @@ class AnswerService:
             citations=[],
             sources=sources,
             evidence=evidence,
+            memories_used=memories,
             warnings=warnings,
             error_code=code,
             provider=self.llm.provider_name if self.llm else None,
@@ -341,7 +341,7 @@ class AnswerService:
             diagnostics=diagnostics or {"llm_called": llm_called},
         )
 
-    # ----------------------------------------------------------------------- helpers
+    # --------------------------------------------------------------------- helpers
     def _clean_question(self, question: str) -> str:
         cleaned = " ".join(normalize_text(question or "").split())
         if not cleaned:
@@ -361,18 +361,17 @@ class AnswerService:
                 Conversation.id == conversation_id, Conversation.owner_id == owner_id
             )
         )
-        if conversation is None:  # also what another user's conversation looks like
+        if conversation is None:
             raise NotFoundError("Conversation not found.")
         return conversation
 
     def _check_privacy(self, user_settings: UserSettings | None) -> None:
-        """Nothing is sent to an external model unless the user allowed external processing."""
         if self.llm is None or not self.llm.is_external:
             return
         if not (user_settings and user_settings.allow_external_processing):
             raise PermissionDeniedError(
-                "The configured language model is an external service. Turn on external "
-                "processing in your privacy settings to send questions and excerpts to it."
+                "The configured language model is an external service. Turn on external processing "
+                "in your privacy settings to send questions and excerpts to it."
             )
 
     @staticmethod
@@ -428,6 +427,13 @@ class AnswerService:
                         excerpt=citation.excerpt,
                     )
                 )
+            # Which memories shaped this answer (their text lives in the memory table).
+            for memory in result.memories_used:
+                self.session.add(
+                    MessageMemory(
+                        message_id=assistant.id, memory_id=memory.memory_id, owner_id=owner_id
+                    )
+                )
             conversation.updated_at = utcnow()
             self.session.commit()
             return replace(result, conversation_id=conversation.id, message_id=assistant.id)
@@ -441,13 +447,9 @@ class AnswerService:
 
 
 def _source_list(bundle: ContextBundle) -> list[Citation]:
-    """Every supplied passage as a citation object (all fields copied from the context)."""
     markers = "".join(f"[{entry.label}]" for entry in bundle.entries)
     return validate_citations(markers, bundle).citations
 
 
 def _ms(since: float) -> float:
     return round((time.perf_counter() - since) * 1000, 1)
-
-
-__all__ = ["AnswerResult", "AnswerService", "DEGRADED_TEXT", "INSUFFICIENT_PREFIX", "re"]

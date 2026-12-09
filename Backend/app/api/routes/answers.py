@@ -16,6 +16,7 @@ from app.schemas.answers import (
     EvidenceOut,
     FaithfulnessOut,
     LLMInfo,
+    MemoryUsedOut,
     UsageOut,
 )
 
@@ -37,6 +38,16 @@ def _response(result: AnswerResult) -> AskResponse:
         answer=result.answer,
         citations=[_citation(c) for c in result.citations],
         sources_considered=[_citation(c) for c in result.sources],
+        memories_used=[
+            MemoryUsedOut(
+                memory_id=m.memory_id,
+                memory_type=m.memory_type.value,
+                statement=m.statement,
+                scope=m.scope,
+                relevance=m.relevance,
+            )
+            for m in result.memories_used
+        ],
         evidence=EvidenceOut(
             verdict=evidence.verdict.value,
             coverage=evidence.coverage,
@@ -63,26 +74,21 @@ def _response(result: AnswerResult) -> AskResponse:
         warnings=result.warnings,
         error_code=result.error_code,
         llm=LLMInfo(provider=result.provider, model=result.model),
-        usage=UsageOut(
-            prompt_tokens=result.prompt_tokens, completion_tokens=result.completion_tokens
-        ),
+        usage=UsageOut(prompt_tokens=result.prompt_tokens, completion_tokens=result.completion_tokens),
         timings_ms=result.timings_ms,
     )
 
 
 @router.post("", response_model=AskResponse)
 def ask(body: AskRequest, user: UserDep, service: AnswerDep) -> AskResponse:
-    """Answer from the caller's own saved knowledge, with validated citations.
-
-    Always HTTP 200 when the request itself is fine: read `status`. `insufficient_evidence` means
-    the sources do not cover the question (nothing was sent to a model). `error` means no
-    verifiable answer could be produced; `sources_considered` then holds the relevant passages.
-    """
+    """Answer from the caller's saved knowledge. Relevant memories are listed separately from
+    the citations, so the user can see what shaped the answer."""
     result = service.ask(
         user.id,
         body.question,
         mode=body.mode,
         source_types=body.source_types,
         conversation_id=body.conversation_id,
+        use_memory=body.use_memory,
     )
     return _response(result)
