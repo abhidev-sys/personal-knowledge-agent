@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import answers, health, memories, search, sources
+from app.api.routes import answers, auth, health, memories, search, sources
 from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
@@ -32,7 +32,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         engine.dispose()
 
     app = FastAPI(title="Personal Knowledge Agent", version="0.1.0", lifespan=lifespan)
-
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.allowed_origins,
@@ -43,6 +42,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(RequestContextMiddleware)
     register_exception_handlers(app)
     app.include_router(health.router)
+    app.include_router(auth.router)
     app.include_router(sources.router)
     app.include_router(search.router)
     app.include_router(answers.router)

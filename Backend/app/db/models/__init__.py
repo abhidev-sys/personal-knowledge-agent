@@ -7,6 +7,7 @@ from app.db.models.source import Source
 from app.db.models.tag import SourceTag, Tag
 from app.db.models.user import User
 from app.db.models.user_settings import UserSettings
+from app.db.models.auth import LoginSession, UserCredential
 
 __all__ = [
     "Conversation",

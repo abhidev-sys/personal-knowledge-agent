@@ -22,13 +22,25 @@ def get_db(request: Request) -> Iterator[Session]:
     yield from session_scope(request.app.state.session_factory)
 
 
+from fastapi import Header
+
+from app.services.auth import AuthService
+
+
 def get_current_user(
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings_dep)],
+    authorization: Annotated[str | None, Header()] = None,
 ) -> User:
-    if not settings.dev_auth_enabled:
-        raise AuthenticationRequiredError("Authentication is required.")
-    return get_or_create_dev_user(db, settings.dev_user_email)
+    """Bearer token first. The dev user is only used when PKA_DEV_AUTH_ENABLED=true AND no token."""
+    if authorization and authorization.lower().startswith("bearer "):
+        user = AuthService(db, settings).user_for_token(authorization[7:].strip())
+        if user is None:
+            raise AuthenticationRequiredError("Your session is invalid or has expired.")
+        return user
+    if settings.dev_auth_enabled:
+        return get_or_create_dev_user(db, settings.dev_user_email)
+    raise AuthenticationRequiredError("Authentication is required.")
 
 
 def get_ingestion_service(
