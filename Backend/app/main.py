@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import answers, auth, health, memories, search, sources
+from app.api.routes import account, answers, auth, health, history, memories, search, sources, user_settings
 from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
@@ -43,10 +43,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_exception_handlers(app)
     app.include_router(health.router)
     app.include_router(auth.router)
+    app.include_router(user_settings.router)
     app.include_router(sources.router)
     app.include_router(search.router)
     app.include_router(answers.router)
     app.include_router(memories.router)
+    app.include_router(history.router)
+    app.include_router(account.router)
     return app
 
 
