@@ -1,9 +1,10 @@
-"""Run the agent on a request from the signed-in user."""
+"""Run the agent on a request from the signed-in user. Every run is written to the audit trail."""
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
+from app.agent.audit import question_hash, record
 from app.agent.workflow import AgentResult, AgentWorkflow
 from app.answering.service import AnswerService
 from app.api.dependencies import get_current_user, get_db, get_settings_dep
@@ -12,8 +13,6 @@ from app.core.config import Settings
 from app.db.models import User
 from app.retrieval.service import SearchService
 from app.schemas.agent import AgentRequest, AgentResponse, TraceOut
-from app.services.factory import build_embedder
-from fastapi import Request
 
 router = APIRouter(prefix="/api/v1/agent", tags=["agent"], route_class=BodyLimitedRoute)
 
@@ -43,5 +42,15 @@ def run(
     db: Annotated[Session, Depends(get_db)],
     settings: Annotated[Settings, Depends(get_settings_dep)],
 ) -> AgentResponse:
-    """Classify the request, run the right read-only tool or answer, and return the trace."""
-    return _out(_workflow(request, db, settings).run(user, body.text))
+    result = _workflow(request, db, settings).run(user, body.text)
+    record(
+        db,
+        user.id,
+        "run",
+        intent=result.intent.value,
+        flags=result.injection.flags,
+        question=body.text,
+        detail={"steps": [s.name for s in result.trace], "confidence": result.confidence},
+    )
+    db.commit()
+    return _out(result)

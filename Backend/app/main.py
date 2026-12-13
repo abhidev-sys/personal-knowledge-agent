@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import (
     account,
+    actions,
     agent,
     answers,
     auth,
@@ -63,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         history.router,
         account.router,
         agent.router,
+        actions.router,
     ):
         app.include_router(router)
     return app
