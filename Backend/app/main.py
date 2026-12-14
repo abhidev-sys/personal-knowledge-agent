@@ -10,6 +10,7 @@ from app.api.routes import (
     agent,
     answers,
     auth,
+    graph,
     health,
     history,
     memories,
@@ -17,6 +18,7 @@ from app.api.routes import (
     sources,
     user_settings,
 )
+
 from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
@@ -65,6 +67,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         account.router,
         agent.router,
         actions.router,
+        graph.router,
     ):
         app.include_router(router)
     return app
