@@ -33,3 +33,17 @@ class RelationList(BaseModel):
     total: int
     limit: int
     offset: int
+    
+
+class NeighbourList(BaseModel):
+    anchor_source_id: uuid.UUID
+    items: list[RelationOut]
+    total: int
+
+
+class RelatedSourceOut(BaseModel):
+    source_id: uuid.UUID
+    title: str
+    via_source_id: uuid.UUID
+    relation_type: str
+    score: float | None

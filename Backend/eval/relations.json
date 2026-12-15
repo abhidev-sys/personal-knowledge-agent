@@ -1,0 +1,20 @@
+{
+  "sources": {
+    "rag": "Retrieval augmented generation combines search with language models. RAG reduces hallucination.",
+    "rag_pipeline": "A RAG pipeline uses retrieval to feed language models. Retrieval quality decides RAG answers.",
+    "pasta": "Boil the pasta in salted water and add tomato sauce with fresh basil.",
+    "pasta_sauce": "Tomato sauce for pasta needs garlic, olive oil and fresh basil.",
+    "cricket": "The cricket team won by five wickets after a quick fifty by the opener.",
+    "agents": "An AI agent plans steps and calls tools until the task is finished.",
+    "tool_calling": "Tool calling lets a model request an action by returning a structured call."
+  },
+  "pairs": [
+    {"a": "rag", "b": "rag_pipeline", "related": true},
+    {"a": "pasta", "b": "pasta_sauce", "related": true},
+    {"a": "agents", "b": "tool_calling", "related": true},
+    {"a": "rag", "b": "pasta", "related": false},
+    {"a": "rag", "b": "cricket", "related": false},
+    {"a": "pasta", "b": "cricket", "related": false},
+    {"a": "agents", "b": "pasta", "related": false}
+  ]
+}

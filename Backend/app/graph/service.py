@@ -234,3 +234,60 @@ def list_relations(
             )
         )
     return views, total
+
+
+def get_relation(db: Session, owner_id: uuid.UUID, relation_id: uuid.UUID) -> RelationView:
+    """One relation by id, owner-scoped. Replaces the 100-row scan used by the accept/reject responses."""
+    relation = _owned_relation(db, owner_id, relation_id)
+    return _view(db, owner_id, relation)
+
+
+def neighbours_of_source(
+    db: Session, owner_id: uuid.UUID, source_id: uuid.UUID, *, limit: int = 50
+) -> list[RelationView]:
+    """Confirmed relations touching this source, in either direction. Dismissed and candidate ones are excluded."""
+    _owned_source(db, owner_id, source_id)
+    node = db.scalar(
+        select(KnowledgeNode).where(
+            KnowledgeNode.owner_id == owner_id, KnowledgeNode.source_id == source_id
+        )
+    )
+    if node is None:
+        return []
+    relations = db.scalars(
+        select(KnowledgeRelation)
+        .where(
+            KnowledgeRelation.owner_id == owner_id,
+            KnowledgeRelation.status == CONFIRMED,
+            or_(KnowledgeRelation.from_node_id == node.id, KnowledgeRelation.to_node_id == node.id),
+        )
+        .order_by(KnowledgeRelation.score.desc(), KnowledgeRelation.id)
+        .limit(max(1, min(limit, 100)))
+    ).all()
+    return [_view(db, owner_id, r) for r in relations]
+
+
+def _view(db: Session, owner_id: uuid.UUID, relation: KnowledgeRelation) -> RelationView:
+    node_ids = [relation.from_node_id, relation.to_node_id]
+    rows = db.execute(
+        select(KnowledgeNode.id, KnowledgeNode.source_id).where(
+            KnowledgeNode.owner_id == owner_id, KnowledgeNode.id.in_(node_ids)
+        )
+    ).all()
+    source_of = {node_id: source_id for node_id, source_id in rows}
+    sa, sb = source_of.get(relation.from_node_id), source_of.get(relation.to_node_id)
+    titles = {
+        sid: title
+        for sid, title in db.execute(
+            select(Source.id, Source.title).where(
+                Source.owner_id == owner_id, Source.id.in_([x for x in (sa, sb) if x])
+            )
+        ).all()
+    }
+    return RelationView(
+        relation=relation,
+        source_a=sa,
+        title_a=titles.get(sa),
+        source_b=sb,
+        title_b=titles.get(sb),
+    )

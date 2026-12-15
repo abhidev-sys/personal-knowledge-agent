@@ -2,7 +2,7 @@
 import uuid
 
 from pydantic import BaseModel, ConfigDict, Field
-
+from app.schemas.graph import RelatedSourceOut
 from app.db.enums import AnswerStatus, SourceType
 from app.retrieval.types import SearchMode
 
@@ -82,3 +82,4 @@ class AskResponse(BaseModel):
     llm: LLMInfo
     usage: UsageOut
     timings_ms: dict[str, float]
+    related_sources: list["RelatedSourceOut"] = []

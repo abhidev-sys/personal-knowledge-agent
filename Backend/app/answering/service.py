@@ -91,6 +91,7 @@ class AnswerResult:
     message_id: uuid.UUID | None = None
     timings_ms: dict[str, float] = field(default_factory=dict)
     diagnostics: dict[str, int] = field(default_factory=dict)
+    related: list = field(default_factory=list)
 
 
 class AnswerService:
@@ -153,6 +154,12 @@ class AnswerService:
             memories = relevant_memories(self.session, cfg, owner_id, cleaned)
 
         result = self._respond(cleaned, bundle, evidence, list(search.warnings), timings, memories)
+        if result.citations:
+            from app.graph.related import related_for_sources
+
+            cited_ids = list({c.source_id for c in result.citations})
+            related = related_for_sources(self.session, owner_id, cited_ids)
+            result = replace(result, related=related)
         timings["total"] = _ms(started)
         result = replace(result, timings_ms=timings)
         if self._should_persist(user_settings, persist):

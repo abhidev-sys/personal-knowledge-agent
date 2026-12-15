@@ -3,7 +3,7 @@ from dataclasses import asdict
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-
+from app.schemas.graph import RelatedSourceOut
 from app.answering.service import AnswerResult, AnswerService
 from app.api.dependencies import get_answer_service, get_current_user
 from app.api.limits import BodyLimitedRoute
@@ -47,6 +47,16 @@ def _response(result: AnswerResult) -> AskResponse:
                 relevance=m.relevance,
             )
             for m in result.memories_used
+        ],
+        related_sources=[
+            RelatedSourceOut(
+                source_id=r.source_id,
+                title=r.title,
+                via_source_id=r.via_source_id,
+                relation_type=r.relation_type,
+                score=r.score,
+            )
+            for r in result.related
         ],
         evidence=EvidenceOut(
             verdict=evidence.verdict.value,

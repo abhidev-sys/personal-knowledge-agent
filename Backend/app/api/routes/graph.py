@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
-
+from app.schemas.graph import GenerateOut, NeighbourList, RelationList, RelationOut
 from app.api.dependencies import get_current_user, get_db
 from app.api.limits import BodyLimitedRoute
 from app.db.enums import RelationStatus
@@ -73,18 +73,26 @@ def list_relations(
 @router.post("/relations/{relation_id}/accept", response_model=RelationOut)
 def accept(relation_id: uuid.UUID, user: UserDep, db: DbDep) -> RelationOut:
     graph_service.accept(db, user.id, relation_id)
-    return _single(db, user.id, relation_id)
+    return _out(graph_service.get_relation(db, user.id, relation_id))
 
 
 @router.post("/relations/{relation_id}/reject", response_model=RelationOut)
 def reject(relation_id: uuid.UUID, user: UserDep, db: DbDep) -> RelationOut:
     graph_service.reject(db, user.id, relation_id)
-    return _single(db, user.id, relation_id)
+    return _out(graph_service.get_relation(db, user.id, relation_id))
 
 
-def _single(db: Session, owner_id: uuid.UUID, relation_id: uuid.UUID) -> RelationOut:
-    views, _ = graph_service.list_relations(db, owner_id, limit=100)
-    for view in views:
-        if view.relation.id == relation_id:
-            return _out(view)
-    raise RuntimeError("relation vanished after decision")  # cannot happen for an owned row
+@router.get("/relations/{relation_id}", response_model=RelationOut)
+def get_one(relation_id: uuid.UUID, user: UserDep, db: DbDep) -> RelationOut:
+    return _out(graph_service.get_relation(db, user.id, relation_id))
+
+
+@router.get("/sources/{source_id}/neighbours", response_model=NeighbourList)
+def neighbours(
+    source_id: uuid.UUID,
+    user: UserDep,
+    db: DbDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> NeighbourList:
+    views = graph_service.neighbours_of_source(db, user.id, source_id, limit=limit)
+    return NeighbourList(anchor_source_id=source_id, items=[_out(v) for v in views], total=len(views))
